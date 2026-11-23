@@ -1,33 +1,6 @@
 'use strict';
-/* ====== DADOS: edite aqui perguntas e personagens ====== */
-const NEEDED = 3; // assinaturas necessárias
-const PLENARY_Q = {
-  text: 'Qual poder da República é responsável por criar as leis?',
-  opts: ['Poder Executivo', 'Poder Legislativo', 'Poder Judiciário'], ok: 1,
-  right: 'Isso! O Legislativo (Câmara e Senado) debate e vota as leis.',
-  wrong: 'Não é bem isso. Quem executa as leis (Executivo) e quem julga (Judiciário) têm outras funções. Pense em quem representa o povo no Congresso.'
-};
-const CITIZENS = [
-  { name: 'CARLA', x: 130, y: 88, shirt: '#d65a9b', hair: '#5a2d12',
-    ask: 'Sou professora. Se essa lei for aprovada e alguém duvidar dela, quem decide se ela respeita a Constituição?',
-    opts: ['O Poder Judiciário (STF)', 'O Poder Executivo', 'A Câmara dos Deputados'], ok: 0,
-    hint: 'Pense em quem julga e interpreta a Constituição.' },
-  { name: 'JOÃO', x: 300, y: 285, shirt: '#2f6fd1', hair: '#1a1a22',
-    ask: 'Se eu assinar, a lei já vale amanhã?',
-    opts: ['Sim, a assinatura basta', 'Não: precisa ser votada na Câmara e no Senado e depois sancionada', 'Só vale se o prefeito aprovar'], ok: 1,
-    hint: 'Um projeto passa por votação nas duas casas antes da sanção.' },
-  { name: 'LUCAS', x: 470, y: 90, shirt: '#2fb37a', hair: '#b4651c',
-    ask: 'Eu nem sou político. Cidadão comum pode mesmo propor lei?',
-    opts: ['Não, só deputados propõem leis', 'Só por plebiscito, que o presidente convoca', 'Pode, pela iniciativa popular, com assinaturas de eleitores'], ok: 2,
-    hint: 'A Constituição prevê a iniciativa popular. Você está coletando exatamente isso.' },
-  { name: 'ROBERTO', x: 560, y: 282, shirt: '#8791a6', hair: '#eee',
-    ask: 'Eu voto, mas não sei quem me representa em Brasília. Quem faz as leis por mim?',
-    opts: ['Os deputados federais e senadores', 'Os ministros do STF', 'Os governadores'], ok: 0,
-    hint: 'São eleitos pelo voto para compor o Congresso Nacional.' }
-];
-
 const SK = ['#f0c9a0','#c68a5a','#8d5a3a','#f0c9a0'];
-CITIZENS.forEach((c, i) => c.skin = SK[i]); CITIZENS[0].long = 1;
+CITIZENS.forEach((c, i) => c.skin = SK[i % 4]);
 
 /* ====== BASE ====== */
 const $ = id => document.getElementById(id);
@@ -130,9 +103,11 @@ function drawCar(c) {
 
 /* ====== DIÁLOGO ====== */
 let typer = null;
-const LOOK = s => s === 'DEPUTADO CARLOS' || s === 'DEPUTADO' ? DEP : s === 'ASSESSOR' ? ASS : CITIZENS.find(c => c.name === s);
-function show(speaker, text, done) {
+const PRES = { shirt: '#3b3b4a', hair: '#aaa', skin: '#c68a5a', tie: '#e0b43a' };
+const LOOK = s => s === 'DEPUTADO CARLOS' || s === 'DEPUTADO' ? DEP : s === 'ASSESSOR' ? ASS : s === 'PRESIDENTE DA CÂMARA' ? PRES : CITIZENS.find(c => c.name === s);
+function show(speaker, text, done, lv) {
   $('dialog').hidden = false; $('speaker').textContent = speaker; face(LOOK(speaker));
+  const lb = $('lvl'); lb.hidden = !lv; if (lv) { lb.textContent = 'NÍVEL ' + LEVELS[lv].label; lb.className = 'lvl ' + LEVELS[lv].cls; }
   $('options').innerHTML = ''; $('next').hidden = true; $('prompt').hidden = true;
   const p = 180 + (speaker.length % 5) * 45; let i = 0; const el = $('text'); el.textContent = ''; clearInterval(typer);
   const finish = () => { clearInterval(typer); el.textContent = text; done && done(); };
@@ -156,26 +131,104 @@ function ask(speaker, text, q, onResult) {
       };
       $('options').appendChild(b);
     });
-  });
+  }, q.lv);
+}
+/* escolha neutra (sem certo/errado): cb recebe o índice */
+function choose(speaker, text, opts, cb) {
+  locked = true;
+  show(speaker, text, () => opts.forEach((o, i) => {
+    const b = document.createElement('button'); b.className = 'opt'; b.textContent = o;
+    b.onclick = () => { sfx('click'); $('dialog').hidden = true; locked = false; cb(i); };
+    $('options').appendChild(b);
+  }));
 }
 function chain(steps, end) { // steps: [[quem, fala], ...]
   const n = i => i < steps.length ? say(steps[i][0], steps[i][1], () => n(i + 1)) : end && end();
   n(0);
 }
 
-/* ====== FLUXO ====== */
+/* ====== PARTIDA (2 grupos em revezamento) ====== */
+const RKEY = 'legispixel_ranking_v3';
+let teams = [], turn = 0, law = LAWS[0], run = null;
+const cmp = (a, b) => b.acertos - a.acertos || b.pontos - a.pontos || a.erros - b.erros;
+const newRun = () => ({ acertos: 0, pontos: 0, erros: 0, plenTries: 0, told: false });
+const loadRank = () => { try { return JSON.parse(localStorage.getItem(RKEY)) || []; } catch (e) { return []; } };
+const saveRank = list => { try { localStorage.setItem(RKEY, JSON.stringify(list)); } catch (e) { /* sem armazenamento: ignora */ } };
+const showScreen = id => ['title', 'handoff', 'final', 'ranking'].forEach(k => $(k).hidden = k !== id);
+const el = (tag, text, cls) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; return e; };
+
+/* zera tudo o que pode "travar" o boneco entre uma vez e outra */
+function resetState() {
+  locked = false; clearInterval(typer); me.tx = me.ty = null; me.vt = null; me.done = false; me.lv = -1; me.ap = false;
+  Object.keys(keys).forEach(k => keys[k] = false);
+  $('dialog').hidden = true; $('prompt').hidden = true; $('goplen').hidden = true; $('hud').hidden = true; banner();
+}
+
+function startMatch() {
+  const n1 = $('t1').value.trim() || 'Grupo 1';
+  let n2 = $('t2').value.trim() || 'Grupo 2'; if (n2.toLowerCase() === n1.toLowerCase()) n2 += ' (2)';
+  teams = [{ name: n1 }, { name: n2 }]; turn = 0; sfx('click'); showHandoff();
+}
+function showHandoff() {
+  const t = teams[turn], prev = teams[0].res;
+  $('ho-prev').textContent = turn === 1 && prev ? `${teams[0].name} terminou: ${prev.acertos} acertos e ${prev.pontos} pontos. Passe o computador para o próximo grupo.` : '';
+  $('ho-title').textContent = 'Vez de: ' + t.name;
+  $('ho-law').textContent = `Escolham o projeto de lei do grupo e consigam pelo menos ${NEEDED} assinaturas!`;
+  const box = $('ho-laws'); box.innerHTML = ''; $('ho-go').disabled = true; t.law = null;
+  LAWS.forEach(l => {
+    const b = el('button', undefined, 'law'); b.type = 'button';
+    b.append(el('i', l.icon), el('b', l.name), el('span', l.desc));
+    b.onclick = () => { t.law = l; [...box.children].forEach(x => x.classList.toggle('sel', x === b)); $('ho-go').disabled = false; sfx('click'); };
+    box.appendChild(b);
+  });
+  showScreen('handoff');
+  $('ho-go').onclick = () => { if (!t.law) return; sfx('click'); law = t.law; $('handoff').hidden = true; run = newRun(); startPlenary(); };
+}
+function finishTurn(approved) {
+  resetState();
+  teams[turn].res = { acertos: run.acertos, pontos: run.pontos, erros: run.erros, approved };
+  if (turn === 0) { turn = 1; showHandoff(); } else showFinal();
+}
+function showFinal() {
+  const [a, b] = teams, r = [a.res, b.res], c = cmp(r[0], r[1]);
+  const win = c < 0 ? 0 : c > 0 ? 1 : -1;
+  $('fin-title').textContent = win < 0 ? 'Empate! Os dois grupos jogaram muito bem!' : `Vencedor: ${teams[win].name}!`;
+  const box = $('fin-table'); box.innerHTML = ''; const cards = el('div', undefined, 'cards');
+  teams.forEach((t, i) => {
+    const card = el('div', undefined, 'card' + (i === win ? ' win' : ''));
+    card.append(el('h4', (i === win ? '🏆 ' : '') + t.name), el('div', t.res.approved ? 'Lei APROVADA' : 'Lei NÃO aprovada', 'st' + (t.res.approved ? '' : ' no')), el('div', t.law.icon + ' ' + t.law.name));
+    const dl = el('dl'); [['Acertos', t.res.acertos], ['Pontos', t.res.pontos], ['Erros', t.res.erros]].forEach(([k, v]) => dl.append(el('dt', k), el('dd', String(v))));
+    card.append(dl); cards.append(card);
+  });
+  box.append(cards, el('p', 'Desempate: acertos, depois pontos, depois menos erros.', 'small'));
+  // ranking salvo neste computador
+  const hist = loadRank(); teams.forEach(t => hist.push({ team: t.name, law: t.law.name, ...t.res, ts: Date.now() }));
+  hist.sort(cmp); saveRank(hist.slice(0, 50));
+  $('fin-hist').innerHTML = ''; $('fin-hist').append(el('h3', 'Melhores da turma (neste computador)'), rankTable(hist.slice(0, 5)));
+  showScreen('final'); sfx('win');
+}
+function rankTable(list) {
+  const tb = el('table', undefined, 'hist'), hd = el('tr'); ['#', 'Grupo', 'Acertos', 'Pontos', 'Lei'].forEach(h => hd.append(el('th', h))); tb.append(hd);
+  if (!list.length) { const r = el('tr'); const d = el('td', 'Ainda não há partidas salvas.'); d.colSpan = 5; r.append(d); tb.append(r); }
+  list.forEach((x, i) => { const r = el('tr'); r.append(el('td', String(i + 1)), el('td', x.team, 't'), el('td', String(x.acertos)), el('td', String(x.pontos)), el('td', x.law + (x.approved ? '' : ' (reprovada)'), 't')); tb.append(r); });
+  return tb;
+}
+function showRanking() { $('rank-list').innerHTML = ''; $('rank-list').append(rankTable(loadRank().slice(0, 10))); showScreen('ranking'); }
+
+/* ====== FLUXO DE UMA VEZ ====== */
 function setScene(s) { scene = s; $('prompt').hidden = true; }
-function banner(txt) { $('banner').hidden = !txt; $('banner').textContent = txt || ''; }
+function banner(txt, bad) { $('banner').hidden = !txt; $('banner').textContent = txt || ''; $('banner').className = bad ? 'bad' : ''; }
 
 function startPlenary() {
-  setScene('plenary'); $('title').hidden = true; $('hud').hidden = true; banner();
+  resetState(); setScene('plenary'); $('hud').hidden = true;
   chain([
-    ['DEPUTADO CARLOS', 'Precisamos de mais leis! O trânsito da cidade está um caos e o povo cobra solução.'],
-    ['ASSESSOR', 'Concordo, deputado. Mas antes de levar um projeto à frente, preciso conferir uma coisa.']
+    ['DEPUTADO CARLOS', 'Precisamos de mais leis! ' + law.problem.charAt(0).toUpperCase() + law.problem.slice(1)],
+    ['ASSESSOR', 'Concordo, deputado. Vamos propor a "' + law.name + '". Mas antes, preciso conferir uma coisa.']
   ], plenaryQuestion);
 }
 function plenaryQuestion() {
   ask('ASSESSOR', PLENARY_Q.text, PLENARY_Q, good => {
+    if (good) { if (run.plenTries === 0) { run.acertos++; run.pontos += LEVELS.F.pts; } } else { run.erros++; run.plenTries++; }
     say('ASSESSOR', good ? PLENARY_Q.right : PLENARY_Q.wrong, () => good
       ? chain([['DEPUTADO CARLOS', 'Então vou às ruas colher assinaturas de apoio para o projeto de lei. Precisamos de ' + NEEDED + '.']], startStreet)
       : plenaryQuestion());
@@ -183,13 +236,17 @@ function plenaryQuestion() {
 }
 function startStreet() {
   setScene('street'); me.x = 40; me.y = 282; me.tx = null; spawnCars();
-  citizens = CITIZENS.map(c => ({ ...c, tries: 0, state: 'open' }));
+  citizens = CITIZENS.map((c, i) => ({ ...c, q: law.qs[i], tries: 0, state: 'open' }));
   $('hud').hidden = false; updateHud();
 }
 const signed = () => citizens.filter(c => c.state === 'signed').length;
+const openCount = () => citizens.filter(c => c.state === 'open').length;
 function updateHud() {
+  $('hud-team').textContent = teams[turn].name;
   $('hud-count').textContent = signed() + '/' + NEEDED;
+  $('hud-score').textContent = run.acertos + ' acertos · ' + run.pontos + ' pts';
   $('meter-fill').style.width = Math.min(100, signed() / NEEDED * 75) + '%';
+  $('goplen').hidden = !(scene === 'street' && signed() >= NEEDED);
 }
 function near() { return citizens.find(c => Math.hypot(c.x - me.x, c.y - me.y) < 38); }
 
@@ -197,32 +254,38 @@ function talk(c) {
   if (locked) return;
   if (c.state === 'signed') return say(c.name, 'Já assinei, deputado. Boa sorte no plenário!');
   if (c.state === 'refused') return say(c.name, 'Já conversamos. Minha decisão está tomada.');
-  const first = c.tries === 0;
-  const intro = first ? c.ask : 'Você voltou? Tá, vou ouvir de novo. ' + c.ask;
-  ask(c.name, intro, c, good => {
+  const first = c.tries === 0, q = c.q, lv = LEVELS[q.lv];
+  const intro = first ? q.ask : 'Você voltou? Tá, vou ouvir de novo. ' + q.ask;
+  ask(c.name, intro, q, good => {
     if (good) {
-      c.state = 'signed'; updateHud(); setTimeout(() => sfx('sign'), 200);
-      return say(c.name, first ? 'Faz sentido! Pode contar com a minha assinatura.' : 'Agora você me convenceu. Mudei de ideia, assino sim!', checkEnd);
+      const pts = first ? lv.pts : Math.max(1, lv.pts - 1);
+      run.acertos++; run.pontos += pts; c.state = 'signed'; updateHud(); setTimeout(() => sfx('sign'), 200);
+      return say(c.name, (first ? 'Faz sentido! Pode contar com a minha assinatura.' : 'Agora você me convenceu. Mudei de ideia, assino sim!') + ' (+' + pts + ' pt' + (pts > 1 ? 's' : '') + ') ' + q.why, checkEnd);
     }
-    c.tries++;
-    if (c.tries >= 2) { c.state = 'refused'; return say(c.name, 'Não me convenceu de novo. Não vou assinar.', checkEnd); }
-    say(c.name, 'Hum, não me convenceu. Dica do seu assessor no rádio: ' + c.hint + ' Volte a falar comigo!', checkEnd);
+    run.erros++; c.tries++; updateHud();
+    if (c.tries >= 2) { c.state = 'refused'; return say(c.name, 'Não me convenceu de novo. Não vou assinar. ' + q.why, checkEnd); }
+    say(c.name, 'Hum, não me convenceu. Dica do seu assessor no rádio: ' + q.hint + ' Volte a falar comigo!', checkEnd);
   });
 }
 function checkEnd() {
-  const open = citizens.filter(c => c.state !== 'refused' && c.state !== 'signed').length;
-  if (signed() >= NEEDED) return setTimeout(startVote, 300);
-  if (signed() + open < NEEDED) say('ASSESSOR', 'Faltam eleitores dispostos a assinar. O projeto não terá apoio suficiente. Vamos tentar de novo?', startStreet);
+  const s = signed(), open = openCount();
+  if (s >= NEEDED && open === 0) return startVote(true);
+  if (s + open < NEEDED) return startVote(false);
+  if (s >= NEEDED && !run.told) { run.told = true; say('ASSESSOR', 'Já temos ' + NEEDED + ' assinaturas! Você pode levar o projeto ao plenário agora ou falar com os outros eleitores para somar mais pontos.'); }
 }
-function startVote() {
-  setScene('vote'); $('hud').hidden = true; me.votes = 0; $('dialog').hidden = true;
-  chain([['NARRADOR', 'Com as assinaturas, o projeto chega ao plenário da Câmara dos Deputados. Hora da votação.']], () => { locked = true; me.vt = t; });
+function startVote(ok) {
+  setScene('vote'); $('hud').hidden = true; $('goplen').hidden = true; me.votes = 0; me.ap = ok; $('dialog').hidden = true;
+  chain([['NARRADOR', ok ? 'Com as assinaturas, o projeto chega ao plenário da Câmara dos Deputados. Hora da votação.'
+    : 'Sem as ' + NEEDED + ' assinaturas mínimas, o projeto chega ao plenário sem apoio popular. Hora da votação.']], () => { locked = true; me.vt = t; });
 }
 function endVote() {
-  banner('LEI APROVADA!'); sfx('win');
-  setTimeout(() => { banner(); say('NARRADOR', 'Você conseguiu a aprovação da lei! O Legislativo transformou a vontade do povo em norma.', () => {
-    ask('NARRADOR', 'Quer jogar de novo?', { opts: ['Jogar de novo', 'Voltar ao início'], ok: 0 }, () => location.reload());
-  }); }, 2200);
+  const ok = me.ap;
+  banner(ok ? 'LEI APROVADA!' : 'LEI REJEITADA!', !ok); sfx(ok ? 'win' : 'bad');
+  setTimeout(() => {
+    banner();
+    if (ok) return say('NARRADOR', 'Você conseguiu a aprovação da lei! O Legislativo transformou a vontade do povo em norma.', () => finishTurn(true));
+    say('PRESIDENTE DA CÂMARA', 'O plenário não aprova a lei: faltaram assinaturas de apoio popular (mínimo ' + NEEDED + '). Sem ouvir o povo, o projeto não passa. Fim da vez do grupo ' + teams[turn].name + '.', () => finishTurn(false));
+  }, 2200);
 }
 
 /* ====== LOOP ====== */
@@ -251,13 +314,17 @@ function loop() {
     citizens.slice().concat([{ me: 1, y: me.y }]).sort((a, b) => a.y - b.y).forEach(c => c.me
       ? person(me.x, me.y, { ...DEP, walk: dx || dy }, 'DEPUTADO')
       : person(c.x, c.y, c, c.name, c.state === 'signed'));
-    citizens.forEach(c => { if (c.state === 'open') { g.fillStyle = '#f2b632'; g.fillText(c.tries ? '?' : '!', c.x + 2, c.y - 30 + Math.sin(t / 6) * 2); } });
+    citizens.forEach(c => { if (c.state === 'open') {
+      const lv = LEVELS[c.q.lv], w = 34, bx = Math.round(c.x - w / 2 + 1), by = Math.round(c.y - 62 + Math.sin(t / 6) * 2);
+      R('#000', bx - 1, by - 1, w + 2, 12); R(lv.color, bx, by, w, 10); g.font = '6px "Press Start 2P"'; g.fillStyle = c.q.lv === 'D' ? '#fff' : '#101010'; g.fillText(lv.label, bx + (w - g.measureText(lv.label).width) / 2, by + 8);
+      g.font = '8px "Press Start 2P",monospace'; g.fillStyle = '#f2b632'; g.fillText(c.tries ? '?' : '!', c.x + 2, c.y - 40 + Math.sin(t / 6) * 2);
+    } });
   } else if (scene === 'vote') {
-    const v = me.vt ? Math.min(48, Math.floor((t - me.vt) / 3)) : 0;
-    drawPlenary(v); if (v !== me.lv) { me.lv = v; if (v % 2 === 0 && v > 0 && v < 48) sfx('vote'); }
-    person(290, 296, { ...DEP, up: v >= 48 }, 'CARLOS'); person(350, 296, { ...ASS, up: v >= 48 }, 'ASSESSOR');
-    g.font = '12px "Press Start 2P"'; g.fillStyle = '#fff'; g.fillText('SIM: ' + v * 8, 250, 262);
-    if (v >= 48 && !me.done) { me.done = true; endVote(); }
+    const p = me.vt ? Math.min(48, Math.floor((t - me.vt) / 3)) : 0, yes = me.ap ? p : Math.floor(p * .3), no = p - yes;
+    drawPlenary(yes); if (p !== me.lv) { me.lv = p; if (p % 2 === 0 && p > 0 && p < 48) sfx('vote'); }
+    person(290, 296, { ...DEP, up: me.ap && p >= 48 }, 'CARLOS'); person(350, 296, { ...ASS, up: me.ap && p >= 48 }, 'ASSESSOR');
+    g.font = '12px "Press Start 2P"'; g.fillStyle = '#fff'; g.fillText('SIM: ' + yes * 8, 150, 262); g.fillStyle = '#d8404a'; g.fillText('NÃO: ' + no * 8, 380, 262);
+    if (p >= 48 && !me.done) { me.done = true; endVote(); }
   }
   requestAnimationFrame(loop);
 }
@@ -275,6 +342,12 @@ cv.addEventListener('pointerdown', e => {
   const n = citizens.find(c => Math.hypot(c.x - me.tx, c.y - me.ty) < 28);
   if (n && Math.hypot(n.x - me.x, n.y - me.y) < 60) talk(n);
 });
-$('start').onclick = () => { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); sfx('click'); startPlenary(); };
+$('start').onclick = () => { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); startMatch(); };
+$('goplen').onclick = () => { if (!locked && scene === 'street') { sfx('click'); startVote(true); } };
+$('rank-btn').onclick = () => { sfx('click'); showRanking(); };
+$('rank-close').onclick = () => { sfx('click'); showScreen('title'); };
+$('rank-clear').onclick = () => { if (confirm('Apagar o ranking salvo neste computador?')) { saveRank([]); showRanking(); } };
+$('fin-again').onclick = () => { sfx('click'); resetState(); scene = 'title'; showScreen('title'); };
+
 $('mute').onclick = e => { muted = !muted; e.target.textContent = muted ? '🔇' : '🔊'; };
 loop();

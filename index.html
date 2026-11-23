@@ -11,9 +11,12 @@
 <main id="game">
   <button id="mute" aria-label="Som">🔊</button>
   <header id="hud" hidden>
+    <span id="hud-team" class="hud-team"></span>
     <span class="hud-title">Assinaturas</span>
     <div class="meter"><i id="meter-fill"></i><b class="mark"></b></div>
     <span id="hud-count">0/3</span>
+    <span id="hud-score" class="hud-score"></span>
+    <button id="goplen" class="btn small" hidden>Levar ao plenário ▶</button>
   </header>
 
   <div id="stage">
@@ -23,18 +26,69 @@
   </div>
 
   <section id="dialog" hidden>
-    <canvas id="face" width="72" height="72"></canvas><div id="dbody"><h2 id="speaker"></h2>
-    <p id="text"></p>
-    <div id="options"></div>
-    <button id="next" class="btn">Continuar</button></div>
-  </section>
-
-  <section id="title">
-    <h1>LegisPixel</h1>
-    <p>Você é o Deputado Carlos. Leve uma lei do plenário até as ruas e de volta ao plenário.</p>
-    <button id="start" class="btn">Começar</button>
+    <canvas id="face" width="72" height="72"></canvas>
+    <div id="dbody">
+      <div class="dhead"><h2 id="speaker"></h2><span id="lvl" class="lvl" hidden></span></div>
+      <p id="text"></p>
+      <div id="options"></div>
+      <button id="next" class="btn">Continuar</button>
+    </div>
   </section>
 </main>
+
+<!-- Configuração da partida: nomes dos grupos + lei -->
+<section id="title" class="screen">
+  <div class="panel">
+    <h1>LegisPixel</h1>
+    <p class="lead">Dois grupos jogam em revezamento no mesmo computador. Cada grupo escolhe o seu projeto de lei e o leva do plenário às ruas e de volta ao plenário. Vence quem acertar mais!</p>
+    <div class="teams">
+      <label>Grupo 1<input id="t1" maxlength="18" value="Grupo 1" autocomplete="off"></label>
+      <label>Grupo 2<input id="t2" maxlength="18" value="Grupo 2" autocomplete="off"></label>
+    </div>
+    <p class="small">Fácil, Médio e Difícil valem 1, 2 e 3 pontos. Precisa de <b>3 assinaturas</b> para o plenário aprovar a lei. Sem elas, a lei é rejeitada e a vez do grupo termina.</p>
+    <div class="row">
+      <button id="start" class="btn">Começar</button>
+      <button id="rank-btn" class="btn ghost">Ranking da turma</button>
+    </div>
+  </div>
+</section>
+
+<!-- Passagem de vez entre os grupos -->
+<section id="handoff" class="screen" hidden>
+  <div class="panel center">
+    <p id="ho-prev" class="small"></p>
+    <h2 id="ho-title"></h2>
+    <p id="ho-law" class="lead"></p>
+    <div id="ho-laws" class="laws"></div>
+    <button id="ho-go" class="btn" disabled>Estamos prontos!</button>
+  </div>
+</section>
+
+<!-- Resultado final -->
+<section id="final" class="screen" hidden>
+  <div class="panel center">
+    <h2 id="fin-title"></h2>
+    <div id="fin-table"></div>
+    <div id="fin-hist"></div>
+    <div class="row">
+      <button id="fin-again" class="btn">Nova partida</button>
+    </div>
+  </div>
+</section>
+
+<!-- Ranking salvo neste computador -->
+<section id="ranking" class="screen" hidden>
+  <div class="panel center">
+    <h2>Ranking da turma</h2>
+    <div id="rank-list"></div>
+    <div class="row">
+      <button id="rank-close" class="btn">Voltar</button>
+      <button id="rank-clear" class="btn ghost">Limpar ranking</button>
+    </div>
+  </div>
+</section>
+
+<script src="data.js"></script>
 <script src="game.js"></script>
 </body>
 </html>
