@@ -2,7 +2,8 @@
 <html lang="pt-BR">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#070b14">
 <title>LegisPixel: A Lei do Povo</title>
 <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
@@ -15,6 +16,7 @@
     <span class="hud-title">Assinaturas</span>
     <div class="meter"><i id="meter-fill"></i><b class="mark"></b></div>
     <span id="hud-count">0/3</span>
+    <span id="hud-time" class="hud-time">⏱ 00:00</span>
     <span id="hud-score" class="hud-score"></span>
     <button id="goplen" class="btn small" hidden>Levar ao plenário ▶</button>
   </header>
@@ -34,18 +36,27 @@
       <button id="next" class="btn">Continuar</button>
     </div>
   </section>
+  <div id="touch" hidden>
+    <div class="dpad">
+      <button type="button" data-k="arrowup" class="u" aria-label="Cima">▲</button>
+      <button type="button" data-k="arrowleft" class="l" aria-label="Esquerda">◀</button>
+      <button type="button" data-k="arrowright" class="r" aria-label="Direita">▶</button>
+      <button type="button" data-k="arrowdown" class="d" aria-label="Baixo">▼</button>
+    </div>
+    <button type="button" id="act" aria-label="Falar">FALAR</button>
+  </div>
 </main>
 
 <!-- Configuração da partida: nomes dos grupos + lei -->
 <section id="title" class="screen">
   <div class="panel">
     <h1>LegisPixel</h1>
-    <p class="lead">Dois grupos jogam em revezamento no mesmo computador. Cada grupo escolhe o seu projeto de lei e o leva do plenário às ruas e de volta ao plenário. Vence quem acertar mais!</p>
+    <p class="lead">Dois grupos jogam em revezamento no mesmo aparelho (computador ou celular). Cada grupo cria seu personagem, escolhe um projeto de lei diferente e o leva do plenário às ruas e de volta ao plenário. Vence quem fizer mais pontos!</p>
     <div class="teams">
       <label>Grupo 1<input id="t1" maxlength="18" value="Grupo 1" autocomplete="off"></label>
       <label>Grupo 2<input id="t2" maxlength="18" value="Grupo 2" autocomplete="off"></label>
     </div>
-    <p class="small">Fácil, Médio e Difícil valem 1, 2 e 3 pontos. Precisa de <b>3 assinaturas</b> para o plenário aprovar a lei. Sem elas, a lei é rejeitada e a vez do grupo termina.</p>
+    <p class="small">Fácil, Médio, Difícil e Impossível valem <b>2, 3, 4 e 7</b> pontos. Quem aprova a lei mais rápido leva <b>+1</b>. Atravesse só pela faixa de pedestres e não insista com quem recusou, ou perde pontos! Precisa de <b>3 assinaturas</b> para o plenário aprovar a lei. Empate? O Ministro do STF desempata.</p>
     <div class="row">
       <button id="start" class="btn">Começar</button>
       <button id="rank-btn" class="btn ghost">Ranking da turma</button>
@@ -58,6 +69,16 @@
   <div class="panel center">
     <p id="ho-prev" class="small"></p>
     <h2 id="ho-title"></h2>
+    <div class="char">
+      <canvas id="ho-face" width="72" height="72" aria-label="Seu personagem"></canvas>
+      <div class="char-form">
+        <div class="gender">
+          <button type="button" id="g-m" class="gbtn sel">DEPUTADO</button>
+          <button type="button" id="g-f" class="gbtn">DEPUTADA</button>
+        </div>
+        <label>Nome do personagem<input id="ho-name" maxlength="12" autocomplete="off"></label>
+      </div>
+    </div>
     <p id="ho-law" class="lead"></p>
     <div id="ho-laws" class="laws"></div>
     <button id="ho-go" class="btn" disabled>Estamos prontos!</button>

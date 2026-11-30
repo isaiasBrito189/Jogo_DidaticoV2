@@ -4,10 +4,14 @@ const NEEDED = 3; // assinaturas mínimas para o plenário aceitar a lei
 
 /* Níveis: pts = pontos por acerto de primeira (acerto na 2ª tentativa vale 1 ponto a menos, mínimo 1) */
 const LEVELS = {
-  F: { label: 'FÁCIL',   pts: 1, cls: 'f', color: '#44c28a' },
-  M: { label: 'MÉDIO',   pts: 2, cls: 'm', color: '#f2b632' },
-  D: { label: 'DIFÍCIL', pts: 3, cls: 'd', color: '#d8404a' }
+  F: { label: 'FÁCIL',      pts: 2, cls: 'f', color: '#44c28a' },
+  M: { label: 'MÉDIO',      pts: 3, cls: 'm', color: '#f2b632' },
+  D: { label: 'DIFÍCIL',    pts: 4, cls: 'd', color: '#d8404a' },
+  I: { label: 'IMPOSSÍVEL', pts: 7, cls: 'i', color: '#9b5de5' }
 };
+const TIME_BONUS = 1;   // ponto extra para o grupo mais rápido (entre os que aprovaram a lei)
+const HIT_PENALTY = [0.5, 1]; // 1º atropelamento: -0,5; a partir do 2º: -1
+const ARREST_PENALTY = 2;     // preso por insistir com quem recusou
 
 /* Pergunta inicial do plenário (igual para todas as leis) */
 const PLENARY_Q = {
@@ -18,14 +22,15 @@ const PLENARY_Q = {
   wrong: 'Não é bem isso. Quem executa as leis (Executivo) e quem julga (Judiciário) têm outras funções. Pense em quem representa o povo no Congresso.'
 };
 
-/* Cidadãos (a ordem define o nível, igual em todas as leis: 2 Fáceis, 2 Médios e 2 Difíceis) */
+/* Cidadãos (a ordem define o nível, igual em todas as leis: 2 Fáceis, 2 Médios, 2 Difíceis e 1 Impossível) */
 const CITIZENS = [
   { name: 'CARLA',   x: 110, y: 88,  shirt: '#d65a9b', hair: '#5a2d12', long: 1 }, // Fácil
   { name: 'LUCAS',   x: 330, y: 90,  shirt: '#2fb37a', hair: '#b4651c' },           // Fácil
   { name: 'JOÃO',    x: 200, y: 285, shirt: '#2f6fd1', hair: '#1a1a22' },           // Médio
   { name: 'MARTA',   x: 360, y: 285, shirt: '#e0a02f', hair: '#3a2415', long: 1 }, // Médio
   { name: 'ROBERTO', x: 560, y: 282, shirt: '#8791a6', hair: '#eee' },              // Difícil
-  { name: 'BIA',     x: 540, y: 90,  shirt: '#8b5fd0', hair: '#14182a', long: 1 }  // Difícil
+  { name: 'BIA',     x: 540, y: 90,  shirt: '#8b5fd0', hair: '#14182a', long: 1 }, // Difícil
+  { name: 'LÚCIO',   x: 440, y: 90,  shirt: '#3a3a4a', hair: '#ddd', glasses: 1 }     // Impossível (professor de Direito)
 ];
 
 /* Leis que o grupo pode escolher. Cada uma traz 6 perguntas (uma por cidadão, na ordem acima). */
@@ -52,7 +57,10 @@ const LAWS = [
         hint: 'O veto não é a palavra final; o Congresso volta a votar.', why: 'O Congresso pode derrubar o veto por maioria absoluta (257 deputados e 41 senadores).' },
       { lv: 'D', ask: 'Sou entregadora de moto. Se o Presidente editar uma medida provisória sobre trânsito, ela vale na hora?',
         opts: ['Vale logo, mas o Congresso tem de votá-la', 'Só vale depois de o Congresso aprová-la', 'Vale para sempre sem passar pelo Congresso'], ok: 0,
-        hint: 'A medida provisória tem força de lei imediata, mas com prazo para o Congresso votar.', why: 'A MP vale desde a edição, mas perde a eficácia se o Congresso não a votar em 60 dias (prorrogáveis por mais 60).' }
+        hint: 'A medida provisória tem força de lei imediata, mas com prazo para o Congresso votar.', why: 'A MP vale desde a edição, mas perde a eficácia se o Congresso não a votar em 60 dias (prorrogáveis por mais 60).' },
+      { lv: 'I', ask: 'Sou professor de Direito e estudo a mobilidade das cidades. Imagine: a Câmara aprova o projeto e o Senado muda o texto com uma emenda. Para onde o projeto vai agora e quem decide sobre a mudança?',
+        opts: ['Volta à Câmara, que aceita ou rejeita a emenda do Senado', 'Segue direto para o Presidente, já com o texto do Senado', 'O Senado decide sozinho, porque foi a última Casa a votar'], ok: 0,
+        hint: 'Se uma Casa altera o texto, quem começou o processo precisa conferir a alteração.', why: 'Se a Casa revisora altera o projeto, ele volta à Casa iniciadora, que aceita ou rejeita as emendas; só depois vai à sanção.' }
     ]
   },
   {
@@ -77,7 +85,10 @@ const LAWS = [
         hint: 'É um número alto, mas pequeno perto de todo o eleitorado.', why: '1% do eleitorado, em 5 estados ou mais, com no mínimo 0,3% em cada um.' },
       { lv: 'D', ask: 'Querem escrever o direito à merenda na Constituição. Para mudar a Constituição, bastaria maioria simples?',
         opts: ['Não, exige 3/5 dos votos em cada casa', 'Sim, basta mais da metade dos presentes', 'Sim, basta o Presidente assinar a emenda'], ok: 0,
-        hint: 'Mudar a Constituição é bem mais difícil que aprovar uma lei comum.', why: 'Emenda constitucional: 3/5 dos membros de cada casa, em dois turnos.' }
+        hint: 'Mudar a Constituição é bem mais difícil que aprovar uma lei comum.', why: 'Emenda constitucional: 3/5 dos membros de cada casa, em dois turnos.' },
+      { lv: 'I', ask: 'Sou professor de Direito e estudo a educação. Dilema: o Presidente veta só UM artigo da lei da educação, por achá-lo inconstitucional. O que acontece com o resto da lei e com o artigo vetado?',
+        opts: ['O resto vira lei; o artigo vetado volta ao Congresso, que pode derrubá-lo', 'Toda a lei é arquivada, porque um veto parcial invalida o projeto inteiro', 'O resto só entra em vigor depois que o STF analisar o artigo vetado'], ok: 0,
+        hint: 'O veto parcial atinge só o trecho vetado; o restante segue o caminho normal.', why: 'No veto parcial, a parte não vetada é sancionada; o trecho vetado volta ao Congresso, que pode derrubar o veto em sessão conjunta.' }
     ]
   },
   {
@@ -102,7 +113,10 @@ const LAWS = [
         hint: 'O silêncio do Presidente tem efeito: pense em "sanção".', why: 'Passados 15 dias úteis sem resposta, ocorre a sanção tácita.' },
       { lv: 'D', ask: 'Sou motoboy e vejo muito entulho nas ruas. Se o Presidente vetar a lei da reciclagem, o Congresso ainda tem a palavra final?',
         opts: ['Sim, pode derrubar o veto', 'Não, o veto é sempre definitivo', 'Só o STF pode derrubar o veto'], ok: 0,
-        hint: 'O veto pode ser derrubado em nova votação.', why: 'O Congresso pode derrubar o veto por maioria absoluta de deputados e senadores.' }
+        hint: 'O veto pode ser derrubado em nova votação.', why: 'O Congresso pode derrubar o veto por maioria absoluta de deputados e senadores.' },
+      { lv: 'I', ask: 'Sou professor de Direito e estudo o meio ambiente. O Presidente edita um decreto que vai além do que a lei ambiental permite. Que instrumento o Congresso usa para sustar o decreto e ele precisa de sanção?',
+        opts: ['Decreto legislativo, que dispensa a sanção do Presidente', 'Lei ordinária, que só vale se o Presidente a sancionar', 'Resolução do Senado, que depende da sanção do Presidente'], ok: 0,
+        hint: 'É um instrumento só do Congresso, usado quando o Executivo passa dos limites da lei.', why: 'O Congresso pode sustar atos do Executivo que exorbitem do poder de regulamentar por meio de decreto legislativo, que não passa pela sanção.' }
     ]
   },
   {
@@ -127,7 +141,24 @@ const LAWS = [
         hint: 'A medida provisória tem força de lei imediata, mas com prazo para o Congresso votar.', why: 'A MP vale desde a edição, mas perde a eficácia se o Congresso não a votar em 60 dias (prorrogáveis por mais 60).' },
       { lv: 'D', ask: 'Posso juntar assinaturas dos moradores do bairro para propor essa lei de saúde. Quantas a iniciativa popular exige?',
         opts: ['Cerca de 1% do eleitorado nacional', '10 assinaturas de amigos e vizinhos', 'Metade de todo o eleitorado do país'], ok: 0,
-        hint: 'É um número alto, mas pequeno perto de todo o eleitorado.', why: '1% do eleitorado, em 5 estados ou mais, com no mínimo 0,3% em cada um.' }
+        hint: 'É um número alto, mas pequeno perto de todo o eleitorado.', why: '1% do eleitorado, em 5 estados ou mais, com no mínimo 0,3% em cada um.' },
+      { lv: 'I', ask: 'Sou professor de Direito e estudo a saúde pública. Conta de cabeça: 400 deputados estão presentes. Quantos votos "sim", no mínimo, aprovam uma lei ordinária e uma lei complementar na Câmara?',
+        opts: ['201 para a ordinária e 257 para a complementar', '257 para a ordinária e 308 para a complementar', '201 para as duas, pois só contam os deputados presentes'], ok: 0,
+        hint: 'Uma conta usa só os presentes; a outra usa o total de 513 deputados.', why: 'Ordinária: maioria simples dos presentes (mais da metade de 400 = 201). Complementar: maioria absoluta de todos os 513 deputados = 257.' }
     ]
   }
+];
+
+
+/* Perguntas do desempate (Ministro do STF). A mesma pergunta vai para os dois grupos, um de cada vez. */
+const TIEBREAK = [
+  { text: 'Quantos ministros compõem o Supremo Tribunal Federal?', opts: ['9 ministros', '11 ministros', '13 ministros'], ok: 1, why: 'O STF tem 11 ministros.' },
+  { text: 'Quem nomeia os ministros do Supremo Tribunal Federal?', opts: ['O Presidente da República, após aprovação do Senado', 'O Congresso Nacional, em votação em sessão conjunta', 'Os próprios ministros, por eleição interna do tribunal'], ok: 0, why: 'O Presidente nomeia e o Senado precisa aprovar (maioria absoluta).' },
+  { text: 'Quantos deputados federais compõem a Câmara dos Deputados?', opts: ['81 deputados', '594 deputados', '513 deputados'], ok: 2, why: '513 deputados federais (e 81 senadores, somando 594 parlamentares).' },
+  { text: 'Qual é a duração do mandato de um senador?', opts: ['4 anos', '6 anos', '8 anos'], ok: 2, why: 'Senadores têm mandato de 8 anos; deputados federais, de 4.' },
+  { text: 'Qual é a idade mínima para ser eleito senador?', opts: ['18 anos', '35 anos', '21 anos'], ok: 1, why: '35 anos para senador (21 anos para deputado federal).' },
+  { text: 'Quem tem a palavra final sobre uma lei ser ou não compatível com a Constituição?', opts: ['A Câmara dos Deputados', 'A Presidência da República', 'O Supremo Tribunal Federal'], ok: 2, why: 'O STF é o guardião da Constituição e faz o controle de constitucionalidade.' },
+  { text: 'Quantos votos de deputados, no mínimo, aprovam uma emenda constitucional (PEC) em cada turno na Câmara?', opts: ['257 votos', '308 votos', '342 votos'], ok: 1, why: 'A PEC exige 3/5 dos deputados (308 de 513) em dois turnos.' },
+  { text: 'Qual poder tem a função de sancionar ou vetar um projeto de lei aprovado pelo Congresso?', opts: ['O Poder Judiciário', 'O Poder Legislativo', 'O Poder Executivo'], ok: 2, why: 'Quem sanciona ou veta é o Presidente da República, chefe do Executivo.' },
+  { text: 'Quantos senadores cada estado elege?', opts: ['2 senadores', '3 senadores', '4 senadores'], ok: 1, why: 'Cada estado e o Distrito Federal elegem 3 senadores (81 no total).' }
 ];
